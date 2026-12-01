@@ -33,8 +33,8 @@ FACTORS = [
          source="Census Bureau County Business Patterns 2023 (NAICS 71) and Census population estimates, Vintage 2024",
          how="establishments in NAICS 71 / 2024 population x 10,000"),
     dict(key="family", label="Family nearby", col="family_distance", unit="miles from the family county", higher=False,
-         source="Census Bureau county gazetteer 2025 (county center points)",
-         how="straight-line (great-circle) distance between county centers"),
+         source="Census Bureau county gazetteer 2025 (internal point of each county)",
+         how="straight-line (great-circle) distance between the two counties' internal points"),
 ]
 KEYS = [f["key"] for f in FACTORS]
 COLS = {f["key"]: f["col"] for f in FACTORS}

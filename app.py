@@ -227,7 +227,7 @@ items = "".join(
 st.markdown(f'<div class="tape"><div class="tape-inner">{items}{items}</div></div>', unsafe_allow_html=True)
 st.markdown(
     """<div class="hero"><div class="eyebrow">THE COUNTY EXCHANGE</div><h1>Where should a finance graduate live?</h1>
-    <p>Build your portfolio of priorities. We rank 3,000+ US counties by how well each one fits it.</p></div>""",
+    <p>Build your portfolio of priorities. We rank US counties by how well each one fits it.</p></div>""",
     unsafe_allow_html=True,
 )
 if ring:
@@ -375,7 +375,8 @@ so the weights add to 100 percent. The Ranking tab shows the points and the weig
 
 **2. Each factor becomes a score from 0 to 100.** For each factor the counties that have a value are ordered from worst to best,
 using the direction in the table below. The best county scores 100, the worst scores 0, and the others are spread evenly by rank
-(a percentile score). A county's score says how it compares with the other counties, not what the raw number is.
+(a percentile score). Counties tied on a value share the same score. A county's score says how it compares with the other counties,
+not what the raw number is.
 
 **3. The fit score is a weighted average.** Fit score = sum of (weight x score) over the factors. The weights are exactly the ones
 shown on the Ranking tab, and they are never rescaled or adjusted.
@@ -384,6 +385,9 @@ shown on the Ranking tab, and they are never rescaled or adjusted.
 weight above 0**. A county with no value for one of those factors gets no fit score: a blank is never treated as zero, and its weight is
 never moved to the other factors. A factor with weight 0 is ignored, so a county does not need a value for it. The more factors you
 weight, the fewer counties can be ranked.
+
+**The ticker at the top.** It shows the fit score of your 15 highest-ranked counties and how far each is above the median fit score of all
+ranked counties (green means above the median).
 """
     )
     table(["Quiz answer", "Points"], [[a, p] for a, p in zip(ANSWERS, LEVELS)], ["txt", "num"], narrow=True)
@@ -393,7 +397,8 @@ weight, the fewer counties can be ranked.
             f"{int(base[f['col']].notna().sum()):,}" if f["col"] in base else f"{len(base):,}"] for f in sc.FACTORS],
           ["nw", "txt", "txt", "txt", "txt", "num"])
     st.caption("Family distance depends on the family county you choose, so it has a value for every county (3,222). "
-               "Data were pulled on 1 December 2026; each source's own date is in the table.")
+               "Files were downloaded between 22 October and 1 December 2026; each source's own date is in the table. "
+               "The map also uses the Census Bureau's 2023 county boundary file (1:20,000,000 scale).")
 
     st.subheader("Worked example with your weights")
     ex = ranked.iloc[0]
@@ -421,14 +426,14 @@ weight, the fewer counties can be ranked.
 - **Rent share mixes years.** It divides a September 2026 rent by a 2022 income. Job outlook compares 2018 with 2023.
 - **Percentile scores hide the size of a difference.** Two counties one rank apart can differ a lot or a little in the raw number. Check the values in the table.
 - **Disaster history is a count, not a rate.** Large counties and counties in storm-prone states accumulate more declarations.
-- **Distance is a straight line between county centers,** not a driving distance.
+- **Distance is a straight line between the Census internal (center) points of two counties,** not a driving distance.
 - **The ranking is a guide, not advice.** It reflects the weights you chose and the data above; it does not know about taxes, schools, crime or climate.
 """
     )
 
 st.markdown(
     '<div class="foot">Data: Zillow Observed Rent Index, USDA Economic Research Service, FEMA, County Health Rankings &amp; Roadmaps (2025), '
-    'Census Bureau (County Business Patterns 2023, population estimates, gazetteer, boundaries). Pulled 1 December 2026. '
+    'Census Bureau (County Business Patterns 2023, population estimates, gazetteer, boundaries). Files downloaded 22 October to 1 December 2026. '
     'Built for FINN 43203, Financial Data Analytics I, University of Arkansas. A guide to explore, not financial advice.</div>',
     unsafe_allow_html=True,
 )
