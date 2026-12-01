@@ -3,6 +3,7 @@ A county ranking built on data_clean/county_factors.csv.
 
 Run locally:  streamlit run app.py
 """
+import html
 import io
 import json
 import re
@@ -21,13 +22,19 @@ st.set_page_config(page_title="The County Exchange: where should a finance gradu
 
 GREEN, RED, AMBER, BLUE = "#16c784", "#ea3943", "#f5a524", "#4c9aff"
 FACTOR_COLORS = {"rent": GREEN, "jobs": BLUE, "disaster": RED, "education": AMBER, "culture": "#c084fc", "family": "#22d3ee"}
+SHORT_UNIT = {"rent": "% of income", "jobs": "% change, 2018 to 2023", "disaster": "declarations, 2015 to 2026",
+              "education": "% of adults 25 to 44", "culture": "per 10,000 residents", "family": "miles"}
+NO_BAR = {"displayModeBar": False}
 
 st.markdown(
     """
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap');
-    html, body, [class*="css"], .stMarkdown, .stTabs, .stDataFrame { font-family: 'Inter', sans-serif; }
+    html, body, [class*="css"], .stMarkdown, .stTabs { font-family: 'Inter', sans-serif; }
     h1, h2, h3 { font-family: 'Inter', sans-serif; letter-spacing: -0.02em; font-weight: 800; }
+    h2 { font-size: 1.45rem !important; margin-top: .4rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    .block-container { padding-top: 2.2rem; max-width: 1400px; }
     @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     @keyframes tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
     .tape { overflow: hidden; white-space: nowrap; background: #0f1a2e; border: 1px solid #1f2d4a; border-radius: 10px; padding: .5rem 0; margin-bottom: .9rem; }
@@ -36,16 +43,41 @@ st.markdown(
     .tk { margin: 0 1.6rem; }
     .tk b { color: #f8fafc; }
     .up { color: #16c784; } .dn { color: #ea3943; }
-    .hero { animation: fade .8s ease; padding: 1.4rem 1.6rem; border-radius: 16px; margin-bottom: 1rem;
+    .hero { animation: fade .8s ease; padding: 1.4rem 1.6rem; border-radius: 16px; margin-bottom: 1.1rem;
             background: radial-gradient(1200px 300px at 90% -20%, rgba(22,199,132,.28), transparent), linear-gradient(120deg, #0f1a2e 0%, #14233f 100%);
             border: 1px solid #1f2d4a; }
     .eyebrow { font-family: 'JetBrains Mono', monospace; letter-spacing: .25em; font-size: .75rem; color: #16c784; margin-bottom: .3rem; }
-    .hero h1 { color: #f8fafc; margin: 0 0 .3rem 0; font-size: 2.1rem; }
+    .hero h1 { color: #f8fafc; margin: 0 0 .3rem 0; font-size: 2.1rem; line-height: 1.15; }
     .hero p { margin: 0; color: #94a3b8; }
-    div[data-testid="stMetric"] { background: #131c2e; border: 1px solid #1f2d4a; border-left: 3px solid #16c784; border-radius: 12px; padding: .7rem 1rem; animation: fade .8s ease; }
-    div[data-testid="stMetricValue"] { font-family: 'JetBrains Mono', monospace; }
-    div[data-testid="stMetricValue"] > div { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; font-size: 1.6rem; line-height: 1.2; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin: .4rem 0 1.4rem; }
+    .kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: #131c2e; border: 1px solid #1f2d4a; border-left: 3px solid #16c784; border-radius: 12px; padding: .85rem 1.1rem; animation: fade .8s ease;
+           display: flex; flex-direction: column; justify-content: space-between; min-height: 118px; }
+    .kpi-label { font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: #94a3b8; font-weight: 600; }
+    .kpi-value { font-family: 'JetBrains Mono', monospace; font-size: 1.9rem; font-weight: 700; color: #f8fafc; line-height: 1.1; margin: .4rem 0 .3rem; }
+    .kpi-value.name { font-family: 'Inter', sans-serif; font-size: 1.35rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+    .kpi-sub { font-size: .8rem; color: #94a3b8; }
+    .kpi-sub .up { font-weight: 600; }
+    .note { color: #94a3b8; font-size: .85rem; margin: -.2rem 0 .9rem; }
+    .foot { margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid #1f2d4a; color: #64748b; font-size: .78rem; line-height: 1.5; }
     .stTabs [data-baseweb="tab"] { font-weight: 600; }
+    section[data-testid="stSidebar"] h2 { font-size: 1.25rem !important; }
+    section[data-testid="stSidebar"] h3 { font-size: 1rem !important; margin-top: .8rem !important; }
+    .tbl-wrap { overflow-x: auto; border: 1px solid #1f2d4a; border-radius: 12px; background: #0f1729; margin: .3rem 0 .5rem; }
+    table.tbl { border-collapse: collapse; width: 100%; font-size: .86rem; margin: 0; }
+    .tbl th { text-align: left; font-size: .66rem; letter-spacing: .07em; text-transform: uppercase; color: #94a3b8; font-weight: 600; padding: .7rem .8rem;
+              border-bottom: 1px solid #1f2d4a; background: #131c2e; vertical-align: bottom; line-height: 1.3; white-space: normal; }
+    .tbl td { padding: .55rem .8rem; border-bottom: 1px solid #18233a; color: #e2e8f0; vertical-align: top; line-height: 1.4; }
+    .tbl tr:last-child td { border-bottom: 0; }
+    .tbl tbody tr:hover td { background: #16213a; }
+    .tbl th.num { text-align: right; }
+    .tbl td.num { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: .8rem; white-space: nowrap; }
+    .tbl .fit { color: #16c784; font-weight: 700; }
+    .tbl-wrap.narrow { max-width: 440px; }
+    .tbl .rank { color: #94a3b8; }
+    .tbl .na { color: #475569; }
+    .tbl .nw { white-space: nowrap; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -80,11 +112,43 @@ def bell_wav():
 
 
 def style(fig, height=None):
-    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter, sans-serif"),
-                      margin=dict(l=10, r=10, t=50, b=10))
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter, sans-serif", size=12),
+                      margin=dict(l=10, r=10, t=56, b=10), title=dict(font=dict(size=15), x=0, xanchor="left"))
+    fig.update_xaxes(gridcolor="rgba(148,163,184,.15)", zeroline=False)
+    fig.update_yaxes(gridcolor="rgba(148,163,184,.0)", zeroline=False, automargin=True)
     if height:
         fig.update_layout(height=height)
     return fig
+
+
+def kpi(label, value, sub="", name=False):
+    return (f'<div class="kpi"><div class="kpi-label">{html.escape(label)}</div>'
+            f'<div class="kpi-value{" name" if name else ""}">{html.escape(str(value))}</div><div class="kpi-sub">{sub}</div></div>')
+
+
+def kpis(cards, two=False):
+    st.markdown(f'<div class="kpis{" two" if two else ""}">{"".join(cards)}</div>', unsafe_allow_html=True)
+
+
+def num(v, d=1, prefix="", suffix=""):
+    """Format a number for a table cell; None when the value is blank."""
+    return None if v is None or pd.isna(v) else f"{prefix}{v:,.{d}f}{suffix}"
+
+
+def table(headers, rows, kinds, narrow=False):
+    """A styled HTML table. kinds per column: 'txt', 'nw' (text, no wrap), 'num', 'fit' (green number), 'rank'. A None cell shows a dash."""
+    head = "".join(f'<th class="{"num" if k in ("num", "fit", "rank") else ""}">{html.escape(h)}</th>' for h, k in zip(headers, kinds))
+    body = []
+    for r in rows:
+        cells = []
+        for v, k in zip(r, kinds):
+            if v is None:
+                cells.append(f'<td class="{"num " if k in ("num", "fit", "rank") else ""}na">–</td>')
+            else:
+                cls = {"txt": "", "nw": "nw", "num": "num", "fit": "num fit", "rank": "num rank"}[k]
+                cells.append(f'<td class="{cls}">{html.escape(str(v))}</td>')
+        body.append("<tr>" + "".join(cells) + "</tr>")
+    st.markdown(f'<div class="tbl-wrap{" narrow" if narrow else ""}"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>', unsafe_allow_html=True)
 
 
 def ticker(label):
@@ -96,37 +160,31 @@ def ticker(label):
 base = load()
 FACT = {f["key"]: f for f in sc.FACTORS}
 
-# ------------------------------------------------------------------ the quiz: each answer is worth 0, 3, 6 or 10 points
+# ------------------------------------------------------------------ the quiz: each answer is worth 10, 6, 3 or 0 points
+ANSWERS = ["Top priority", "Very important", "Somewhat important", "Not important"]
 LEVELS = [10, 6, 3, 0]
-QUIZ = {
-    "rent": ("When you picture paying rent, you want it to...",
-             ["Take as little of my pay as possible", "Be reasonable, though I can stretch", "Be a small part of my decision", "Not matter to my decision"]),
-    "jobs": ("How much do you want a growing job market?",
-             ["It is essential", "It matters a lot", "It is a nice bonus", "I do not care"]),
-    "disaster": ("How much do floods, storms and other disasters worry you?",
-                 ["A lot: I want few disaster declarations", "Somewhat", "A little", "Not at all"]),
-    "education": ("How much do you want a college-going community around you?",
-                  ["It is essential", "It matters a lot", "It is a nice bonus", "I do not care"]),
-    "culture": ("How much do you want arts, entertainment and recreation nearby?",
-                ["A lot: I want plenty to do", "Quite a bit", "A little", "Not at all"]),
-    "family": ("How close do you want to live to your family?",
-               ["A short drive away", "Within a day's travel", "A flight is fine", "Distance does not matter"]),
+QUESTIONS = {
+    "rent": "How important is low rent?",
+    "jobs": "How important is a growing job market?",
+    "disaster": "How important is a low disaster risk?",
+    "education": "How important is a well-educated community?",
+    "culture": "How important are arts and entertainment?",
+    "family": "How important is living near your family?",
 }
 QUIZ_DEFAULT = {"rent": 0, "jobs": 1, "disaster": 2, "education": 1, "culture": 2, "family": 3}
 
 st.sidebar.header("Build your portfolio")
-st.sidebar.caption("Spread your priorities across six factors. Your answers become the allocation shown on the page.")
+st.sidebar.caption("Spread your priorities across six factors. Your answers become the weights shown on the page.")
 mode = st.sidebar.radio("How do you want to tell us?", ["Take the quiz", "Use sliders"], horizontal=True)
 ring = False
 if mode == "Take the quiz":
-    with st.sidebar.form("quiz"):
+    with st.sidebar.form("quiz", border=False):
         picked = {}
         for f in sc.FACTORS:
-            q, answers = QUIZ[f["key"]]
-            picked[f["key"]] = st.selectbox(q, answers, index=QUIZ_DEFAULT[f["key"]], key=f"quiz_{f['key']}")
-        sent = st.form_submit_button("Ring the opening bell", width="stretch")
+            picked[f["key"]] = st.selectbox(QUESTIONS[f["key"]], ANSWERS, index=QUIZ_DEFAULT[f["key"]], key=f"quiz_{f['key']}")
+        sent = st.form_submit_button("Ring the opening bell", width="stretch", type="primary")
     if sent:
-        st.session_state["quiz_points"] = {k: LEVELS[QUIZ[k][1].index(a)] for k, a in picked.items()}
+        st.session_state["quiz_points"] = {k: LEVELS[ANSWERS.index(a)] for k, a in picked.items()}
         ring = True
     raw = st.session_state.get("quiz_points", {k: LEVELS[i] for k, i in QUIZ_DEFAULT.items()})
 else:
@@ -135,7 +193,7 @@ else:
     for f in sc.FACTORS:
         help_text = ("Lower is better. " if not f["higher"] else "Higher is better. ") + f["unit"].capitalize() + "."
         raw[f["key"]] = st.sidebar.slider(f["label"], 0, 10, defaults[f["key"]], help=help_text)
-    ring = st.sidebar.button("Ring the opening bell", width="stretch")
+    ring = st.sidebar.button("Ring the opening bell", width="stretch", type="primary")
 
 st.sidebar.subheader("Where does your family live?")
 states = sorted(base.USPS.unique())
@@ -181,63 +239,57 @@ tab_rank, tab_compare, tab_map, tab_how = st.tabs(["Ranking", "Compare two count
 
 # ------------------------------------------------------------------ ranking
 with tab_rank:
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Top pick", ranked.label.iloc[0], f"{ranked.fit.iloc[0]:.1f} fit score")
-    m2.metric("Counties ranked", f"{len(ranked):,}", help="A county is ranked only if it has a value for every factor you gave a weight above 0.")
-    m3.metric("Counties not ranked", f"{len(df) - len(ranked):,}", help="Each is missing a value for a factor you weighted. Nothing is guessed or set to zero.")
-    m4.metric("Median fit score", f"{med_fit:.1f}")
+    kpis([
+        kpi("Top pick", ranked.label.iloc[0], f'<span class="up">▲ {ranked.fit.iloc[0]:.1f}</span> fit score', name=True),
+        kpi("Counties ranked", f"{len(ranked):,}", "have every factor you weighted"),
+        kpi("Counties not ranked", f"{len(df) - len(ranked):,}", "missing a factor you weighted"),
+        kpi("Median fit score", f"{med_fit:.1f}", "across the ranked counties"),
+    ])
 
-    c1, c2 = st.columns([3, 2])
+    c1, c2 = st.columns([1.15, 1], gap="large")
     with c1:
-        st.subheader("Your portfolio: the weight each factor received")
+        st.subheader("Your portfolio")
         wt = pd.DataFrame({
             "Factor": [FACT[k]["label"] for k in sc.KEYS],
-            "Better when": ["higher" if FACT[k]["higher"] else "lower" for k in sc.KEYS],
-            "Your points (0 to 10)": [raw[k] for k in sc.KEYS],
-            "Weight (percent of total)": [round(weights[k] * 100, 1) for k in sc.KEYS],
+            "Points": [raw[k] for k in sc.KEYS],
+            "Weight (%)": [round(weights[k] * 100, 1) for k in sc.KEYS],
         })
-        st.dataframe(wt, hide_index=True, width="stretch",
-                     column_config={"Weight (percent of total)": st.column_config.NumberColumn(format="%.1f%%")})
+        table(["Factor", "Better when", "Points (0 to 10)", "Weight (%)"],
+              [[FACT[k]["label"], "higher" if FACT[k]["higher"] else "lower", raw[k], num(weights[k] * 100)] for k in sc.KEYS],
+              ["txt", "txt", "num", "fit"])
         st.caption(f"Weight = your points / the sum of all points ({total}). The weights add to 100 percent and are used exactly as shown.")
     with c2:
-        fw = px.bar(wt.sort_values("Weight (percent of total)"), x="Weight (percent of total)", y="Factor", orientation="h",
-                    color="Factor", color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS},
-                    labels={"Weight (percent of total)": "Weight (percent of total)"}, title="Your allocation")
+        fw = px.bar(wt, x="Weight (%)", y="Factor", orientation="h", color="Factor", text="Weight (%)",
+                    color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS}, title="Your allocation")
+        fw.update_traces(texttemplate="%{x:.1f}%", textposition="outside", cliponaxis=False)
         fw.update_layout(showlegend=False)
-        fw.update_xaxes(range=[0, max(60, wt["Weight (percent of total)"].max() + 5)])
-        st.plotly_chart(style(fw, 300), width="stretch")
+        fw.update_xaxes(range=[0, max(50, wt["Weight (%)"].max() + 12)], title="Weight (% of total)")
+        fw.update_yaxes(categoryorder="array", categoryarray=wt.sort_values("Weight (%)")["Factor"].tolist(), title=None)
+        st.plotly_chart(style(fw, 330), width="stretch", config=NO_BAR)
         st.caption(f"Family distance is measured from {fam_name}, {fam_state}. The axis starts at 0.")
 
     n_show = st.slider("How many counties to show", 5, 50, 20)
     top = ranked.head(n_show)
     st.subheader(f"Top {n_show} counties for you")
-    show = pd.DataFrame({
-        "Rank": top["rank"],
-        "County": top["label"],
-        "Fit score (0 to 100)": top["fit"].round(1),
-        "Rent share of income (%)": top["rent_share"].round(1),
-        "Job growth 2018 to 2023 (%)": top["job_outlook_pct"].round(1),
-        "Disaster declarations 2015 to 2026": top["fema_distinct_disasters"],
-        "Adults 25 to 44 with some college (%)": top["education_pct"].round(1),
-        "Arts and recreation businesses per 10,000": top["culture_per_10k"].round(1),
-        "Miles from family": top["family_distance"].round(0),
-        "Median household income 2022 ($)": top["Median_Household_Income_2022"],
-        "Rent, Sept 2026 ($ a month)": top["rent_2026_09"].round(0),
-    })
-    st.dataframe(show, hide_index=True, width="stretch",
-                 column_config={"Median household income 2022 ($)": st.column_config.NumberColumn(format="$%d"),
-                                "Rent, Sept 2026 ($ a month)": st.column_config.NumberColumn(format="$%d")})
+    table(["Rank", "County", "Fit score (0-100)", "Rent share of income (%)", "Job growth 2018-23 (%)", "Disaster declarations 2015-26",
+           "Some college, ages 25-44 (%)", "Arts businesses per 10,000", "Miles to family", "Median income, 2022 ($)", "Rent, Sept 2026 ($/month)"],
+          [[int(r.rank), r.label, num(r.fit), num(r.rent_share), num(r.job_outlook_pct), num(r.fema_distinct_disasters, 0), num(r.education_pct),
+            num(r.culture_per_10k), num(r.family_distance, 0), num(r.Median_Household_Income_2022, 0, "$"), num(r.rent_2026_09, 0, "$")]
+           for r in top.itertuples()],
+          ["rank", "nw", "fit", "num", "num", "num", "num", "num", "num", "num", "num"])
     st.caption("A blank cell means the source has no value for that county. Blanks are never counted as zero. "
                "Sources and dates are on the How this works tab.")
 
     st.subheader("Charts")
-    ch1, ch2 = st.columns(2)
+    ch1, ch2 = st.columns(2, gap="large")
     with ch1:
         d = top.sort_values("fit")
-        fig = px.bar(d, x="fit", y="label", orientation="h", color_discrete_sequence=[GREEN],
-                     labels={"fit": "Fit score (0 to 100)", "label": "County"}, title=f"Fit score of the top {n_show} counties")
-        fig.update_xaxes(range=[0, 100])
-        st.plotly_chart(style(fig, max(380, 22 * n_show + 120)), width="stretch")
+        fig = px.bar(d, x="fit", y="label", orientation="h", color_discrete_sequence=[GREEN], text="fit",
+                     title=f"Fit score of the top {n_show} counties")
+        fig.update_traces(texttemplate="%{x:.1f}", textposition="inside", insidetextanchor="end", textfont=dict(color="#06281c"))
+        fig.update_xaxes(range=[0, 100], title="Fit score (0 to 100)")
+        fig.update_yaxes(title=None, categoryorder="array", categoryarray=d["label"].tolist())
+        st.plotly_chart(style(fig, max(400, 24 * n_show + 120)), width="stretch", config=NO_BAR)
         st.caption(f"Each bar is one county's fit score; the axis starts at 0. {len(ranked):,} counties were ranked. "
                    "Source: the fit score computed on the How this works tab.")
     with ch2:
@@ -246,12 +298,14 @@ with tab_rank:
         cn.columns = [FACT[k]["label"] for k in cn.columns]
         cl = cn.reset_index(names="County").melt(id_vars="County", var_name="Factor", value_name="Points")
         cl = cl[cl.Points.fillna(0) > 0]
-        cl["County"] = pd.Categorical(cl["County"], categories=top["label"].tolist()[::-1], ordered=True)
-        fig = px.bar(cl, x="Points", y="County", color="Factor", orientation="h",
-                     labels={"Points": "Points of the fit score", "County": "County"}, title="What each county's fit score is made of",
-                     color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS})
-        fig.update_layout(legend_title_text="Factor")
-        st.plotly_chart(style(fig, max(380, 22 * n_show + 120)), width="stretch")
+        order = top["label"].tolist()[::-1]
+        fig = px.bar(cl, x="Points", y="County", color="Factor", orientation="h", title="What each county's fit score is made of",
+                     color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS},
+                     category_orders={"County": order, "Factor": [FACT[k]["label"] for k in sc.KEYS]})
+        fig.update_xaxes(title="Points of the fit score", range=[0, 100])
+        fig.update_yaxes(title=None)
+        fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.12, x=0, title_text=""))
+        st.plotly_chart(style(fig, max(400, 24 * n_show + 130)).update_layout(margin=dict(b=110)), width="stretch", config=NO_BAR)
         st.caption("Each color is the points one factor adds to the fit score: your weight for the factor times the county's score "
                    "on it. The colors add up to the fit score.")
 
@@ -259,34 +313,37 @@ with tab_rank:
 with tab_compare:
     st.subheader("Compare two counties side by side")
     labels = base.sort_values("label").label.tolist()
-    ca, cb = st.columns(2)
+    ca, cb = st.columns(2, gap="large")
     la = ca.selectbox("First county", labels, index=labels.index("Benton County, AR"))
     lb = cb.selectbox("Second county", labels, index=labels.index("Washington County, AR"))
     ia, ib = df.index[df.label == la][0], df.index[df.label == lb][0]
+
+    cards = []
+    for name, idx in [(la, ia), (lb, ib)]:
+        if pd.notna(df.loc[idx, "fit"]):
+            hit = ranked.loc[ranked["index"] == idx, "rank"]
+            cards.append(kpi(name, f"{df.loc[idx, 'fit']:.1f}", f"fit score · rank {int(hit.iloc[0]):,} of {len(ranked):,}"))
+        else:
+            missing = [FACT[k]["label"] for k in sc.KEYS if weights[k] > 0 and pd.isna(P.loc[idx, k])]
+            cards.append(kpi(name, "Not ranked", "no value for " + ", ".join(missing).lower()))
+    kpis(cards, two=True)
+
     rows = []
     for f in sc.FACTORS:
         va, vb = df.loc[ia, f["col"]], df.loc[ib, f["col"]]
-        rows.append({"Factor": f["label"], "Measured as": f["unit"], "Better when": "higher" if f["higher"] else "lower",
-                     la: None if pd.isna(va) else round(float(va), 1), lb: None if pd.isna(vb) else round(float(vb), 1),
-                     f"{la} score (0 to 100)": None if pd.isna(P.loc[ia, f["key"]]) else round(float(P.loc[ia, f["key"]]), 0),
-                     f"{lb} score (0 to 100)": None if pd.isna(P.loc[ib, f["key"]]) else round(float(P.loc[ib, f["key"]]), 0)})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    st.caption("A blank means the source has no value for that county. Scores compare a county with every county that has a value: "
-               "100 is the best of them, 0 the worst.")
-    k1, k2 = st.columns(2)
-    for col, name, idx in [(k1, la, ia), (k2, lb, ib)]:
-        if pd.notna(df.loc[idx, "fit"]):
-            hit = ranked.loc[ranked["index"] == idx, "rank"]
-            col.metric(f"{name}: fit score", f"{df.loc[idx, 'fit']:.1f}", help=f"Rank {int(hit.iloc[0]):,} of {len(ranked):,} with your weights.")
-        else:
-            missing = [FACT[k]["label"] for k in sc.KEYS if weights[k] > 0 and pd.isna(P.loc[idx, k])]
-            col.metric(f"{name}: fit score", "not ranked", help="No value for: " + ", ".join(missing) + ". Each is a factor you weighted above 0.")
+        sa, sb = P.loc[ia, f["key"]], P.loc[ib, f["key"]]
+        d = 0 if f["key"] in ("disaster", "family") else 1
+        rows.append([f["label"], SHORT_UNIT[f["key"]], "higher" if f["higher"] else "lower", num(va, d), num(vb, d), num(sa, 0), num(sb, 0)])
+    table(["Factor", "Measured as", "Better when", la, lb, f"{la} score (0 to 100)", f"{lb} score (0 to 100)"], rows,
+          ["txt", "txt", "txt", "num", "num", "fit", "fit"])
+    st.caption("A blank means the source has no value for that county. Scores run from 0 (worst county with a value) to 100 (best).")
     fig = go.Figure()
     for name, idx, color in [(la, ia, GREEN), (lb, ib, AMBER)]:
         fig.add_bar(name=name, x=[f["label"] for f in sc.FACTORS], y=[P.loc[idx, k] for k in sc.KEYS], marker_color=color)
-    fig.update_layout(barmode="group", title="Factor scores, 0 (worst county) to 100 (best county)", yaxis_title="Score (0 to 100)",
-                      xaxis_title="Factor", yaxis_range=[0, 100], legend_title_text="County")
-    st.plotly_chart(style(fig, 420), width="stretch")
+    fig.update_layout(barmode="group", title="Factor scores, 0 (worst county) to 100 (best county)", legend=dict(orientation="h", yanchor="top", y=-0.1, x=0, title_text=""))
+    fig.update_yaxes(title="Score (0 to 100)", range=[0, 100])
+    fig.update_xaxes(title=None)
+    st.plotly_chart(style(fig, 450).update_layout(margin=dict(b=70)), width="stretch", config=NO_BAR)
     st.caption("Each bar is a county's score on one factor; a missing bar means no value. The axis starts at 0. "
                "Sources and dates are on the How this works tab.")
 
@@ -296,10 +353,10 @@ with tab_map:
     hover = [f"<b>{r.label}</b><br>Rank {r.rank:,} of {len(ranked):,}<br>Fit score {r.fit:.1f}" for r in ranked.itertuples()]
     fig = go.Figure(go.Choropleth(geojson=boundaries(), locations=ranked.GEOID, z=ranked.fit, zmin=0, zmax=100, colorscale="RdYlGn",
                                   text=hover, hoverinfo="text", marker_line_width=0.1, marker_line_color="#0b1220",
-                                  colorbar=dict(title="Fit score<br>(0 to 100)")))
+                                  colorbar=dict(title="Fit score<br>(0 to 100)", thickness=14, len=0.7)))
     fig.update_geos(scope="usa", projection_type="albers usa", showlakes=False, bgcolor="rgba(0,0,0,0)", showland=True, landcolor="#243049")
     fig.update_layout(title="Fit score by county, with your weights")
-    st.plotly_chart(style(fig, 620), width="stretch")
+    st.plotly_chart(style(fig, 620), width="stretch", config=NO_BAR)
     st.caption(f"Green counties fit you best, red counties worst. Dark counties are not ranked ({len(df) - len(ranked):,} counties): each is missing a value for "
                "a factor you weighted. Puerto Rico is not drawn. Source: the fit score computed on the How this works tab; county boundaries, Census 2023.")
 
@@ -329,18 +386,12 @@ never moved to the other factors. A factor with weight 0 is ignored, so a county
 weight, the fewer counties can be ranked.
 """
     )
-    st.dataframe(pd.DataFrame({"Answer, from strongest to weakest": ["First answer", "Second answer", "Third answer", "Fourth answer"], "Points": LEVELS}),
-                 hide_index=True, width="stretch")
-    ft = pd.DataFrame({
-        "Factor": [f["label"] for f in sc.FACTORS],
-        "Measured as": [f["unit"] for f in sc.FACTORS],
-        "Better when": ["higher" if f["higher"] else "lower" for f in sc.FACTORS],
-        "How it is computed": [f["how"] for f in sc.FACTORS],
-        "Source and date": [f["source"] for f in sc.FACTORS],
-        "Counties with a value": [int(base[f["col"]].notna().sum()) if f["col"] in base else len(base) for f in sc.FACTORS],
-    })
+    table(["Quiz answer", "Points"], [[a, p] for a, p in zip(ANSWERS, LEVELS)], ["txt", "num"], narrow=True)
     st.subheader("The six factors")
-    st.dataframe(ft, hide_index=True, width="stretch")
+    table(["Factor", "Measured as", "Better when", "How it is computed", "Source and date", "Counties with a value"],
+          [[f["label"], f["unit"], "higher" if f["higher"] else "lower", f["how"], f["source"],
+            f"{int(base[f['col']].notna().sum()):,}" if f["col"] in base else f"{len(base):,}"] for f in sc.FACTORS],
+          ["nw", "txt", "txt", "txt", "txt", "num"])
     st.caption("Family distance depends on the family county you choose, so it has a value for every county (3,222). "
                "Data were pulled on 1 December 2026; each source's own date is in the table.")
 
@@ -349,10 +400,8 @@ weight, the fewer counties can be ranked.
     parts = []
     for k in sc.KEYS:
         p = P.loc[ex["index"], k]
-        parts.append({"Factor": FACT[k]["label"], "Score (0 to 100)": None if pd.isna(p) else round(float(p), 1),
-                      "Your weight (%)": round(weights[k] * 100, 1),
-                      "Points (weight x score)": None if pd.isna(p) else round(float(weights[k] * p), 2)})
-    st.dataframe(pd.DataFrame(parts), hide_index=True, width="stretch")
+        parts.append([FACT[k]["label"], num(p), num(weights[k] * 100), num(None if pd.isna(p) else weights[k] * p, 2)])
+    table(["Factor", "Score (0 to 100)", "Your weight (%)", "Points (weight x score)"], parts, ["txt", "num", "num", "fit"])
     pts = sum(weights[k] * P.loc[ex["index"], k] for k in sc.KEYS if weights[k] > 0)
     st.caption(f"{ex['label']} ranks first. Its fit score is the sum of the points column: {pts:.1f}. The weights add to "
                f"{sum(weights.values()) * 100:.0f} percent.")
@@ -376,3 +425,10 @@ weight, the fewer counties can be ranked.
 - **The ranking is a guide, not advice.** It reflects the weights you chose and the data above; it does not know about taxes, schools, crime or climate.
 """
     )
+
+st.markdown(
+    '<div class="foot">Data: Zillow Observed Rent Index, USDA Economic Research Service, FEMA, County Health Rankings &amp; Roadmaps (2025), '
+    'Census Bureau (County Business Patterns 2023, population estimates, gazetteer, boundaries). Pulled 1 December 2026. '
+    'Built for FINN 43203, Financial Data Analytics I, University of Arkansas. A guide to explore, not financial advice.</div>',
+    unsafe_allow_html=True,
+)

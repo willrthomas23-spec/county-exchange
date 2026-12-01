@@ -39,21 +39,37 @@ raw0 = dict(raw, rent=0)
 w0 = {k: v / sum(raw0.values()) for k, v in raw0.items()}
 print("rent weight 0 -> ranked", int(sc.fit_scores(df, w0)[1].notna().sum()))
 
-import time
+import re, time
 from streamlit.testing.v1 import AppTest
+
+
+def cards(at):
+    """The numbers on the summary cards, read from the page."""
+    md = " ".join(m.value for m in at.markdown)
+    return re.findall(r'kpi-label">([^<]+)</div><div class="kpi-value[^"]*">([^<]+)', md)
+
+
+def weights_table(at):
+    """Factor, points and weight from the first table on the page (the portfolio table)."""
+    md = " ".join(m.value for m in at.markdown)
+    first = re.search(r'<table class="tbl">(.*?)</table>', md, re.S).group(1)
+    rows = re.findall(r"<tr>(.*?)</tr>", first.split("<tbody>")[1], re.S)
+    return [re.findall(r">([^<]*)</td>", r) for r in rows]
+
+
 t0 = time.time()
 at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
 print(f"quiz mode (default): exceptions {[e.value for e in at.exception]} | run time {time.time() - t0:.1f}s")
-print("   metrics:", [(m.label, m.value) for m in at.metric][:4])
-print("   quiz answers -> points table:", [(r['Factor'], r['Your points (0 to 10)'], r['Weight (percent of total)']) for r in at.dataframe[0].value.to_dict('records')])
-# submit the quiz with a different answer for rent and check the weights follow the answer
-at.sidebar.selectbox[0].set_value(QUIZ_ANSWER := at.sidebar.selectbox[0].options[3])
+print("   cards:", cards(at))
+print("   points and weights:", [(r[0], r[2], r[3]) for r in weights_table(at)])
+at.sidebar.selectbox[0].set_value(at.sidebar.selectbox[0].options[3])      # rent: "Not important"
 at.sidebar.button[0].click().run()
-print("   after the quiz is submitted: exceptions", len(at.exception), "| bell message:", [x.value for x in at.success], "| rent points:", at.dataframe[0].value.iloc[0]['Your points (0 to 10)'])
+print("   after the quiz is submitted: exceptions", len(at.exception), "| bell message:", [x.value for x in at.success],
+      "| rent points:", weights_table(at)[0][2])
 at.sidebar.radio[0].set_value("Use sliders").run()
-print("sliders mode: exceptions", len(at.exception), "| sliders:", len(at.sidebar.slider), "| metrics:", [(m.label, m.value) for m in at.metric][:3])
+print("sliders mode: exceptions", len(at.exception), "| sliders:", len(at.sidebar.slider), "| cards:", cards(at)[:3])
 at.sidebar.slider[0].set_value(0).run()
-print("rent slider 0: exceptions", len(at.exception), "| metrics:", [(m.label, m.value) for m in at.metric][1:3])
+print("rent slider 0: exceptions", len(at.exception), "| cards:", cards(at)[1:3])
 for s_ in at.sidebar.slider:
     s_.set_value(0)
 at.run()
