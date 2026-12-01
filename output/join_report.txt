@@ -1,0 +1,59 @@
+spine: 3222 rows, GEOID text, unique True
+
+== gazetteer latitude and longitude
+   key: spine 'GEOID' text, unique True; other 'gaz_GEOID' text, unique True
+   rows in: spine 3222, other 3222; rows out: 3222; matched: 3222
+   unmatched spine rows: 0; examples: []
+   unmatched other rows: 0; examples: []
+
+USDA rows 3286 -> county rows 3233 (United States and state rows set aside)
+
+== USDA employed residents
+   key: spine 'GEOID' text, unique True; other 'FIPS_Code' text, unique True
+   rows in: spine 3222, other 3233; rows out: 3222; matched: 3221
+   unmatched spine rows: 1; examples: [['15005', 'HI', 'Kalawao County']]
+   unmatched other rows: 12; examples: ['02201', '02232', '02261']
+
+CHR data rows 3204 -> county rows 3152 (52 national and state rows set aside)
+
+== County Health Rankings some college
+   key: spine 'GEOID' text, unique True; other '5-digit FIPS Code' text, unique True
+   rows in: spine 3222, other 3152; rows out: 3222; matched: 3144
+   unmatched spine rows: 78; examples: [['72001', 'PR', 'Adjuntas Municipio'], ['72003', 'PR', 'Aguada Municipio'], ['72005', 'PR', 'Aguadilla Municipio']]
+   unmatched other rows: 8; examples: ['09001', '09003', '09005']
+
+CBP rows 1100961 -> sector 71 rows 2496
+
+== Business Patterns arts, entertainment, recreation
+   key: spine 'GEOID' text, unique True; other 'cbp_GEOID' text, unique True
+   rows in: spine 3222, other 2496; rows out: 3222; matched: 2496
+   unmatched spine rows: 726; examples: [['01027', 'AL', 'Clay County'], ['01029', 'AL', 'Cleburne County'], ['01035', 'AL', 'Conecuh County']]
+   unmatched other rows: 0; examples: []
+
+saved data_clean/county_factors.csv: 3222 rows, 18 columns; GEOID all 5 characters: True
+
+counties with a value, by column:
+   rent_share: 1358 with a value, 1864 blank
+   job_outlook_pct: 3210 with a value, 12 blank
+   fema_distinct_disasters: 3210 with a value, 12 blank
+   education_pct: 3143 with a value, 79 blank
+   culture_per_10k: 2496 with a value, 726 blank
+   lat: 3222 with a value, 0 blank
+   counties with a value in all five factors: 1349
+
+Benton County, Arkansas (05007):
+   POPESTIMATE2024: 321566.0
+   lat: 36.337819
+   lon: -94.256298
+   Metropolitan/Micropolitan Statistical Area: Metropolitan Statistical Area
+   CBSA Title: Fayetteville-Springdale-Rogers, AR
+   rent_2026_09: 1607.482355615448
+   Median_Household_Income_2022: 86374.0
+   rent_share: 22.33286436588021
+   employed_2018: 129967.0
+   employed_2023: 151167.0
+   job_outlook_pct: 16.311833003762487
+   fema_distinct_disasters: 8.0
+   education_pct: 67.04617257999999
+   culture_est: 109.0
+   culture_per_10k: 3.389661842358956

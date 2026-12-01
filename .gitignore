@@ -1,0 +1,9 @@
+data_raw/
+notes/
+.venv/
+__pycache__/
+*.pyc
+.env
+*.key
+.streamlit/secrets.toml
+output/scratch/
