@@ -16,6 +16,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+import regions
 import scoring as sc
 
 st.set_page_config(page_title="The County Exchange: where should a finance graduate live?", layout="wide")
@@ -204,7 +205,7 @@ fam_geoid, fam_name, fam_state = None, None, None
 if raw["family"] > 0:
     st.sidebar.subheader("Where does your family live?")
     fam_state = st.sidebar.selectbox("State", sorted(base.USPS.unique()), index=None, placeholder="Choose a state",
-                                     format_func=lambda s: sc.STATE_NAMES.get(s, s))
+                                     format_func=lambda s: regions.STATE_NAMES.get(s, s))
     if fam_state:
         fam_counties = base[base.USPS == fam_state].sort_values("NAME")
         fam_name = st.sidebar.selectbox("County", fam_counties.NAME.tolist(), index=None, placeholder="Choose a county")
@@ -223,7 +224,7 @@ if raw["family"] > 0 and fam_geoid is None:
             "Until you do, no county has a family-distance value, so none can be ranked. Nothing is guessed.")
     st.stop()
 
-df = sc.add_distance(base, fam_geoid)
+df = sc.add_distance(base, fam_geoid) if fam_geoid is not None else base.assign(family_distance=np.nan)   # no family county: blank, never zero
 P, fit, complete, contrib = sc.fit_scores(df, weights)
 df["fit"] = fit
 ranked = df[df.fit.notna()].sort_values("fit", ascending=False).reset_index()
@@ -274,23 +275,23 @@ with tab_rank:
         fw.update_xaxes(range=[0, max(50, wt["Weight (%)"].max() + 12)], title="Weight (% of total)")
         fw.update_yaxes(categoryorder="array", categoryarray=wt.sort_values("Weight (%)")["Factor"].tolist(), title=None)
         st.plotly_chart(style(fw, 330), width="stretch", config=NO_BAR)
-        st.caption((f"Family distance is measured from {fam_name}, {sc.STATE_NAMES.get(fam_state, fam_state)}. " if fam_geoid else "")
+        st.caption((f"Family distance is measured from {fam_name}, {regions.STATE_NAMES.get(fam_state, fam_state)}. " if fam_geoid else "")
                    + "The axis starts at 0.")
 
     # ---- filter: narrow the list to a region or to certain states (scores do not change)
     st.subheader("Narrow the list")
     f1, f2 = st.columns(2, gap="large")
-    reg_sel = f1.multiselect("Region", list(sc.REGIONS), placeholder="All regions")
-    st_sel = f2.multiselect("State (overrides the region)", states, format_func=lambda s: sc.STATE_NAMES.get(s, s), placeholder="All states")
+    reg_sel = f1.multiselect("Region", list(regions.REGIONS), placeholder="All regions")
+    st_sel = f2.multiselect("State (overrides the region)", states, format_func=lambda s: regions.STATE_NAMES.get(s, s), placeholder="All states")
     if st_sel:
         allowed = set(st_sel)
     elif reg_sel:
-        allowed = {s for r in reg_sel for s in sc.REGIONS[r]}
+        allowed = {s for r in reg_sel for s in regions.REGIONS[r]}
     else:
         allowed = None
     fr = (ranked if allowed is None else ranked[ranked.USPS.isin(allowed)]).reset_index(drop=True)
     fr.insert(0, "area_rank", np.arange(1, len(fr) + 1))
-    area = "" if allowed is None else " in " + (", ".join(sc.STATE_NAMES[s] for s in st_sel) if st_sel else ", ".join(reg_sel))
+    area = "" if allowed is None else " in " + (", ".join(regions.STATE_NAMES[s] for s in st_sel) if st_sel else ", ".join(reg_sel))
     st.caption(f"{len(fr):,} ranked counties{area}" + ("" if allowed is None else f" (of {len(ranked):,} nationwide)")
                + ". The filter only narrows the list: every county's score still compares it with all counties in the country.")
 
