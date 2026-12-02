@@ -8,7 +8,7 @@ Built for FINN 43203, Financial Data Analytics I, University of Arkansas (Sam M.
 ## What the site does
 
 - **Form.** Take a six-question quiz or move six sliders. Your answers become weights (points / total points), shown on the page and used exactly as shown.
-- **Ranking.** A fit score from 0 to 100 for every county, a top-N table, and charts of the scores and what each score is made of.
+- **Ranking.** A fit score from 0 to 100 for every county, a top-N table, and charts of the scores and what each score is made of. A region and state filter narrows the list (scores do not change). The site asks where your family lives only if living near family matters to you.
 - **Compare.** Pick two counties and see every factor side by side.
 - **Map.** Every ranked county shaded by fit score.
 - **How this works.** Sources, dates, the scoring method, and the caveats.

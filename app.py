@@ -195,21 +195,33 @@ else:
         raw[f["key"]] = st.sidebar.slider(f["label"], 0, 10, defaults[f["key"]], help=help_text)
     ring = st.sidebar.button("Ring the opening bell", width="stretch", type="primary")
 
-st.sidebar.subheader("Where does your family live?")
-states = sorted(base.USPS.unique())
-fam_state = st.sidebar.selectbox("State", states, index=states.index("AR"))
-fam_counties = base[base.USPS == fam_state].sort_values("NAME")
-default_name = "Benton County" if fam_state == "AR" else fam_counties.NAME.iloc[0]
-fam_name = st.sidebar.selectbox("County", fam_counties.NAME.tolist(), index=fam_counties.NAME.tolist().index(default_name))
-fam_geoid = fam_counties[fam_counties.NAME == fam_name].GEOID.iloc[0]
-if raw["family"] == 0:
-    st.sidebar.caption("Family distance has weight 0, so it does not affect the ranking.")
+HERO = """<div class="hero"><div class="eyebrow">THE COUNTY EXCHANGE</div><h1>Where should a finance graduate live?</h1>
+    <p>Build your portfolio of priorities. We rank US counties by how well each one fits it.</p></div>"""
+states = sorted(s for s in base.USPS.unique() if s != "PR")
+
+# the family county is asked only when living near family matters (family points above 0), so every answer is used
+fam_geoid, fam_name, fam_state = None, None, None
+if raw["family"] > 0:
+    st.sidebar.subheader("Where does your family live?")
+    fam_state = st.sidebar.selectbox("State", sorted(base.USPS.unique()), index=None, placeholder="Choose a state",
+                                     format_func=lambda s: sc.STATE_NAMES.get(s, s))
+    if fam_state:
+        fam_counties = base[base.USPS == fam_state].sort_values("NAME")
+        fam_name = st.sidebar.selectbox("County", fam_counties.NAME.tolist(), index=None, placeholder="Choose a county")
+        if fam_name:
+            fam_geoid = fam_counties[fam_counties.NAME == fam_name].GEOID.iloc[0]
 
 total = sum(raw.values())
 if total == 0:
+    st.markdown(HERO, unsafe_allow_html=True)
     st.warning("Every answer is worth 0 points. Choose at least one factor that matters to you to get a ranking.")
     st.stop()
 weights = {k: v / total for k, v in raw.items()}      # the weights the fit score uses and the table below shows, never rescaled
+if raw["family"] > 0 and fam_geoid is None:
+    st.markdown(HERO, unsafe_allow_html=True)
+    st.info("You said living near family matters to you. Choose the state and county where your family lives in the sidebar. "
+            "Until you do, no county has a family-distance value, so none can be ranked. Nothing is guessed.")
+    st.stop()
 
 df = sc.add_distance(base, fam_geoid)
 P, fit, complete, contrib = sc.fit_scores(df, weights)
@@ -225,11 +237,7 @@ items = "".join(
     for r in ranked.head(15).itertuples()
 )
 st.markdown(f'<div class="tape"><div class="tape-inner">{items}{items}</div></div>', unsafe_allow_html=True)
-st.markdown(
-    """<div class="hero"><div class="eyebrow">THE COUNTY EXCHANGE</div><h1>Where should a finance graduate live?</h1>
-    <p>Build your portfolio of priorities. We rank US counties by how well each one fits it.</p></div>""",
-    unsafe_allow_html=True,
-)
+st.markdown(HERO, unsafe_allow_html=True)
 if ring:
     st.balloons()
     st.audio(bell_wav(), format="audio/wav", autoplay=True)
@@ -266,48 +274,74 @@ with tab_rank:
         fw.update_xaxes(range=[0, max(50, wt["Weight (%)"].max() + 12)], title="Weight (% of total)")
         fw.update_yaxes(categoryorder="array", categoryarray=wt.sort_values("Weight (%)")["Factor"].tolist(), title=None)
         st.plotly_chart(style(fw, 330), width="stretch", config=NO_BAR)
-        st.caption(f"Family distance is measured from {fam_name}, {fam_state}. The axis starts at 0.")
+        st.caption((f"Family distance is measured from {fam_name}, {sc.STATE_NAMES.get(fam_state, fam_state)}. " if fam_geoid else "")
+                   + "The axis starts at 0.")
 
-    n_show = st.slider("How many counties to show", 5, 50, 20)
-    top = ranked.head(n_show)
-    st.subheader(f"Top {n_show} counties for you")
-    table(["Rank", "County", "Fit score (0-100)", "Rent share of income (%)", "Job growth 2018-23 (%)", "Disaster declarations 2015-26",
-           "Some college, ages 25-44 (%)", "Arts businesses per 10,000", "Miles to family", "Median income, 2022 ($)", "Rent, Sept 2026 ($/month)"],
-          [[int(r.rank), r.label, num(r.fit), num(r.rent_share), num(r.job_outlook_pct), num(r.fema_distinct_disasters, 0), num(r.education_pct),
-            num(r.culture_per_10k), num(r.family_distance, 0), num(r.Median_Household_Income_2022, 0, "$"), num(r.rent_2026_09, 0, "$")]
-           for r in top.itertuples()],
-          ["rank", "nw", "fit", "num", "num", "num", "num", "num", "num", "num", "num"])
-    st.caption("A blank cell means the source has no value for that county. Blanks are never counted as zero. "
-               "Sources and dates are on the How this works tab.")
+    # ---- filter: narrow the list to a region or to certain states (scores do not change)
+    st.subheader("Narrow the list")
+    f1, f2 = st.columns(2, gap="large")
+    reg_sel = f1.multiselect("Region", list(sc.REGIONS), placeholder="All regions")
+    st_sel = f2.multiselect("State (overrides the region)", states, format_func=lambda s: sc.STATE_NAMES.get(s, s), placeholder="All states")
+    if st_sel:
+        allowed = set(st_sel)
+    elif reg_sel:
+        allowed = {s for r in reg_sel for s in sc.REGIONS[r]}
+    else:
+        allowed = None
+    fr = (ranked if allowed is None else ranked[ranked.USPS.isin(allowed)]).reset_index(drop=True)
+    fr.insert(0, "area_rank", np.arange(1, len(fr) + 1))
+    area = "" if allowed is None else " in " + (", ".join(sc.STATE_NAMES[s] for s in st_sel) if st_sel else ", ".join(reg_sel))
+    st.caption(f"{len(fr):,} ranked counties{area}" + ("" if allowed is None else f" (of {len(ranked):,} nationwide)")
+               + ". The filter only narrows the list: every county's score still compares it with all counties in the country.")
 
-    st.subheader("Charts")
-    ch1, ch2 = st.columns(2, gap="large")
-    with ch1:
-        d = top.sort_values("fit")
-        fig = px.bar(d, x="fit", y="label", orientation="h", color_discrete_sequence=[GREEN], text="fit",
-                     title=f"Fit score of the top {n_show} counties")
-        fig.update_traces(texttemplate="%{x:.1f}", textposition="inside", insidetextanchor="end", textfont=dict(color="#06281c"))
-        fig.update_xaxes(range=[0, 100], title="Fit score (0 to 100)")
-        fig.update_yaxes(title=None, categoryorder="array", categoryarray=d["label"].tolist())
-        st.plotly_chart(style(fig, max(400, 24 * n_show + 120)), width="stretch", config=NO_BAR)
-        st.caption(f"Each bar is one county's fit score; the axis starts at 0. {len(ranked):,} counties were ranked. "
-                   "Source: the fit score computed on the How this works tab.")
-    with ch2:
-        cn = contrib.loc[top["index"]].copy()
-        cn.index = top["label"].values
-        cn.columns = [FACT[k]["label"] for k in cn.columns]
-        cl = cn.reset_index(names="County").melt(id_vars="County", var_name="Factor", value_name="Points")
-        cl = cl[cl.Points.fillna(0) > 0]
-        order = top["label"].tolist()[::-1]
-        fig = px.bar(cl, x="Points", y="County", color="Factor", orientation="h", title="What each county's fit score is made of",
-                     color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS},
-                     category_orders={"County": order, "Factor": [FACT[k]["label"] for k in sc.KEYS]})
-        fig.update_xaxes(title="Points of the fit score", range=[0, 100])
-        fig.update_yaxes(title=None)
-        fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.12, x=0, title_text=""))
-        st.plotly_chart(style(fig, max(400, 24 * n_show + 130)).update_layout(margin=dict(b=110)), width="stretch", config=NO_BAR)
-        st.caption("Each color is the points one factor adds to the fit score: your weight for the factor times the county's score "
-                   "on it. The colors add up to the fit score.")
+    if len(fr) == 0:
+        st.info("No county in this area has a value for every factor you weighted. Try another region or state, or give a factor with many blanks 0 points.")
+    else:
+        n_show = min(st.slider("How many counties to show", 5, 50, 20), len(fr))
+        top = fr.head(n_show)
+        st.subheader(f"Top {n_show} counties for you{area}")
+        heads = ["Rank"] + ([] if allowed is None else ["US rank"]) + ["County", "Fit score (0-100)", "Rent share of income (%)", "Job growth 2018-23 (%)",
+                 "Disaster declarations 2015-26", "Some college, ages 25-44 (%)", "Arts businesses per 10,000"] + (["Miles to family"] if fam_geoid else []) \
+                + ["Median income, 2022 ($)", "Rent, Sept 2026 ($/month)"]
+        kinds = ["rank"] + ([] if allowed is None else ["rank"]) + ["nw", "fit", "num", "num", "num", "num", "num"] + (["num"] if fam_geoid else []) + ["num", "num"]
+        rows = []
+        for r in top.itertuples():
+            rows.append([int(r.area_rank)] + ([] if allowed is None else [int(r.rank)]) + [r.label, num(r.fit), num(r.rent_share), num(r.job_outlook_pct),
+                         num(r.fema_distinct_disasters, 0), num(r.education_pct), num(r.culture_per_10k)] + ([num(r.family_distance, 0)] if fam_geoid else [])
+                        + [num(r.Median_Household_Income_2022, 0, "$"), num(r.rent_2026_09, 0, "$")])
+        table(heads, rows, kinds)
+        st.caption("A blank cell means the source has no value for that county. Blanks are never counted as zero. "
+                   + ("" if allowed is None else "Rank is the position in this list; US rank is the position among all ranked counties. ")
+                   + "Sources and dates are on the How this works tab.")
+
+        st.subheader("Charts")
+        ch1, ch2 = st.columns(2, gap="large")
+        with ch1:
+            d = top.sort_values("fit")
+            fig = px.bar(d, x="fit", y="label", orientation="h", color_discrete_sequence=[GREEN], text="fit",
+                         title=f"Fit score of the top {n_show} counties{area}")
+            fig.update_traces(texttemplate="%{x:.1f}", textposition="inside", insidetextanchor="end", textfont=dict(color="#06281c"))
+            fig.update_xaxes(range=[0, 100], title="Fit score (0 to 100)")
+            fig.update_yaxes(title=None, categoryorder="array", categoryarray=d["label"].tolist())
+            st.plotly_chart(style(fig, max(400, 24 * n_show + 120)), width="stretch", config=NO_BAR)
+            st.caption(f"Each bar is one county's fit score; the axis starts at 0. {len(fr):,} counties were ranked in this list. "
+                       "Source: the fit score computed on the How this works tab.")
+        with ch2:
+            cn = contrib.loc[top["index"]].copy()
+            cn.index = top["label"].values
+            cn.columns = [FACT[k]["label"] for k in cn.columns]
+            cl = cn.reset_index(names="County").melt(id_vars="County", var_name="Factor", value_name="Points")
+            cl = cl[cl.Points.fillna(0) > 0]
+            order = top["label"].tolist()[::-1]
+            fig = px.bar(cl, x="Points", y="County", color="Factor", orientation="h", title="What each county's fit score is made of",
+                         color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS},
+                         category_orders={"County": order, "Factor": [FACT[k]["label"] for k in sc.KEYS]})
+            fig.update_xaxes(title="Points of the fit score", range=[0, 100])
+            fig.update_yaxes(title=None)
+            fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.12, x=0, title_text=""))
+            st.plotly_chart(style(fig, max(400, 24 * n_show + 130)).update_layout(margin=dict(b=110)), width="stretch", config=NO_BAR)
+            st.caption("Each color is the points one factor adds to the fit score: your weight for the factor times the county's score "
+                       "on it. The colors add up to the fit score.")
 
 # ------------------------------------------------------------------ compare two counties
 with tab_compare:
@@ -328,18 +362,20 @@ with tab_compare:
             cards.append(kpi(name, "Not ranked", "no value for " + ", ".join(missing).lower()))
     kpis(cards, two=True)
 
+    shown = [f for f in sc.FACTORS if f["key"] != "family" or fam_geoid is not None]      # family only appears once a family county is chosen
     rows = []
-    for f in sc.FACTORS:
+    for f in shown:
         va, vb = df.loc[ia, f["col"]], df.loc[ib, f["col"]]
         sa, sb = P.loc[ia, f["key"]], P.loc[ib, f["key"]]
         d = 0 if f["key"] in ("disaster", "family") else 1
         rows.append([f["label"], SHORT_UNIT[f["key"]], "higher" if f["higher"] else "lower", num(va, d), num(vb, d), num(sa, 0), num(sb, 0)])
     table(["Factor", "Measured as", "Better when", la, lb, f"{la} score (0 to 100)", f"{lb} score (0 to 100)"], rows,
           ["txt", "txt", "txt", "num", "num", "fit", "fit"])
-    st.caption("A blank means the source has no value for that county. Scores run from 0 (worst county with a value) to 100 (best).")
+    st.caption("A blank means the source has no value for that county. Scores run from 0 (worst county with a value) to 100 (best)."
+               + ("" if fam_geoid is not None else " Family distance is not shown because you did not say family matters to you."))
     fig = go.Figure()
     for name, idx, color in [(la, ia, GREEN), (lb, ib, AMBER)]:
-        fig.add_bar(name=name, x=[f["label"] for f in sc.FACTORS], y=[P.loc[idx, k] for k in sc.KEYS], marker_color=color)
+        fig.add_bar(name=name, x=[f["label"] for f in shown], y=[P.loc[idx, f["key"]] for f in shown], marker_color=color)
     fig.update_layout(barmode="group", title="Factor scores, 0 (worst county) to 100 (best county)", legend=dict(orientation="h", yanchor="top", y=-0.1, x=0, title_text=""))
     fig.update_yaxes(title="Score (0 to 100)", range=[0, 100])
     fig.update_xaxes(title=None)
@@ -371,7 +407,9 @@ a portfolio: you split your priorities across six factors, and each county is "p
 
 **1. Your answers become weights.** You either take the quiz or move the sliders. In the quiz each answer is worth 10, 6, 3 or 0 points
 (table below); with sliders you pick 0 to 10 points directly. A factor's weight is its points divided by the total points of all six factors,
-so the weights add to 100 percent. The Ranking tab shows the points and the weight each factor received.
+so the weights add to 100 percent. The Ranking tab shows the points and the weight each factor received. The site asks where your family
+lives only if you give "living near family" more than 0 points, because that is the only place the answer is used: until you choose a
+family county, no county has a family distance, so none can be ranked.
 
 **2. Each factor becomes a score from 0 to 100.** For each factor the counties that have a value are ordered from worst to best,
 using the direction in the table below. The best county scores 100, the worst scores 0, and the others are spread evenly by rank
@@ -386,8 +424,12 @@ weight above 0**. A county with no value for one of those factors gets no fit sc
 never moved to the other factors. A factor with weight 0 is ignored, so a county does not need a value for it. The more factors you
 weight, the fewer counties can be ranked.
 
-**The ticker at the top.** It shows the fit score of your 15 highest-ranked counties and how far each is above the median fit score of all
-ranked counties (green means above the median).
+**The region and state filter.** On the Ranking tab you can narrow the list to one or more Census regions (Northeast, Midwest, South, West)
+or to certain states. The filter only shortens the list and charts. Every county's score still compares it with all ranked counties in the
+country, so a county's score does not change when you filter. The table shows both the rank within your filter and the US rank.
+
+**The ticker at the top.** It shows the fit score of your 15 highest-ranked counties nationwide and how far each is above the median fit score
+of all ranked counties (green means above the median).
 """
     )
     table(["Quiz answer", "Points"], [[a, p] for a, p in zip(ANSWERS, LEVELS)], ["txt", "num"], narrow=True)
@@ -396,14 +438,14 @@ ranked counties (green means above the median).
           [[f["label"], f["unit"], "higher" if f["higher"] else "lower", f["how"], f["source"],
             f"{int(base[f['col']].notna().sum()):,}" if f["col"] in base else f"{len(base):,}"] for f in sc.FACTORS],
           ["nw", "txt", "txt", "txt", "txt", "num"])
-    st.caption("Family distance depends on the family county you choose, so it has a value for every county (3,222). "
+    st.caption("Family distance depends on the family county you choose, so once you choose one it has a value for every county (3,222). "
                "Files were downloaded between 22 October and 1 December 2026; each source's own date is in the table. "
                "The map also uses the Census Bureau's 2023 county boundary file (1:20,000,000 scale).")
 
     st.subheader("Worked example with your weights")
     ex = ranked.iloc[0]
     parts = []
-    for k in sc.KEYS:
+    for k in [k for k in sc.KEYS if k != "family" or fam_geoid is not None]:
         p = P.loc[ex["index"], k]
         parts.append([FACT[k]["label"], num(p), num(weights[k] * 100), num(None if pd.isna(p) else weights[k] * p, 2)])
     table(["Factor", "Score (0 to 100)", "Your weight (%)", "Points (weight x score)"], parts, ["txt", "num", "num", "fit"])
