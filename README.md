@@ -32,6 +32,10 @@ Education and culture are the two sources added to the course county table; both
 2. The fit score is the weighted sum of those scores, using the visitor's weights. **Nothing is reweighted.**
 3. A county is ranked only if it has a value for every factor the visitor weighted above 0. A blank is never treated as zero.
 
+## Keeping the free site awake
+
+Streamlit Community Cloud puts free apps to sleep after about 12 hours without a visitor. A GitHub Actions job (`.github/workflows/keep-awake.yml`, script `scripts/keep_awake.py`) opens the site in a headless browser every hour and clicks the wake-up button if the app was asleep. If you ever see a sleep screen, click "Yes, get this app back up!" and the app loads in under a minute.
+
 ## Run it locally
 
 ```

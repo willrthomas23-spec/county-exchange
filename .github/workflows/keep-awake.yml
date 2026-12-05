@@ -1,10 +1,11 @@
 name: Keep the site awake
 
 # Streamlit Community Cloud puts a free app to sleep after about 12 hours with no visitors.
-# This job opens the site in a real browser every 6 hours so it stays awake.
+# This job opens the site in a real browser every hour so it stays awake. (GitHub delays or skips some scheduled
+# runs, and an every-6-hours schedule left gaps of more than 12 hours, so the schedule is hourly.)
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:

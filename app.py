@@ -19,7 +19,7 @@ import streamlit as st
 import regions
 import scoring as sc
 
-st.set_page_config(page_title="The County Exchange: where should a finance graduate live?", layout="wide")
+st.set_page_config(page_title="The County Exchange: where should a finance graduate live?", page_icon="📈", layout="wide")
 
 GREEN, RED, AMBER, BLUE = "#16c784", "#ea3943", "#f5a524", "#4c9aff"
 FACTOR_COLORS = {"rent": GREEN, "jobs": BLUE, "disaster": RED, "education": AMBER, "culture": "#c084fc", "family": "#22d3ee"}
@@ -273,7 +273,7 @@ with tab_rank:
         fw.update_traces(texttemplate="%{x:.1f}%", textposition="outside", cliponaxis=False)
         fw.update_layout(showlegend=False)
         fw.update_xaxes(range=[0, max(50, wt["Weight (%)"].max() + 12)], title="Weight (% of total)")
-        fw.update_yaxes(categoryorder="array", categoryarray=wt.sort_values("Weight (%)")["Factor"].tolist(), title=None)
+        fw.update_yaxes(categoryorder="array", categoryarray=wt.sort_values("Weight (%)")["Factor"].tolist(), title="Factor")
         st.plotly_chart(style(fw, 330), width="stretch", config=NO_BAR)
         st.caption((f"Family distance is measured from {fam_name}, {regions.STATE_NAMES.get(fam_state, fam_state)}. " if fam_geoid else "")
                    + "The axis starts at 0.")
@@ -323,7 +323,7 @@ with tab_rank:
                          title=f"Fit score of the top {n_show} counties{area}")
             fig.update_traces(texttemplate="%{x:.1f}", textposition="inside", insidetextanchor="end", textfont=dict(color="#06281c"))
             fig.update_xaxes(range=[0, 100], title="Fit score (0 to 100)")
-            fig.update_yaxes(title=None, categoryorder="array", categoryarray=d["label"].tolist())
+            fig.update_yaxes(title="County", categoryorder="array", categoryarray=d["label"].tolist())
             st.plotly_chart(style(fig, max(400, 24 * n_show + 120)), width="stretch", config=NO_BAR)
             st.caption(f"Each bar is one county's fit score; the axis starts at 0. {len(fr):,} counties were ranked in this list. "
                        "Source: the fit score computed on the How this works tab.")
@@ -338,7 +338,7 @@ with tab_rank:
                          color_discrete_map={FACT[k]["label"]: FACTOR_COLORS[k] for k in sc.KEYS},
                          category_orders={"County": order, "Factor": [FACT[k]["label"] for k in sc.KEYS]})
             fig.update_xaxes(title="Points of the fit score", range=[0, 100])
-            fig.update_yaxes(title=None)
+            fig.update_yaxes(title="County")
             fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.12, x=0, title_text=""))
             st.plotly_chart(style(fig, max(400, 24 * n_show + 130)).update_layout(margin=dict(b=110)), width="stretch", config=NO_BAR)
             st.caption("Each color is the points one factor adds to the fit score: your weight for the factor times the county's score "
@@ -379,7 +379,7 @@ with tab_compare:
         fig.add_bar(name=name, x=[f["label"] for f in shown], y=[P.loc[idx, f["key"]] for f in shown], marker_color=color)
     fig.update_layout(barmode="group", title="Factor scores, 0 (worst county) to 100 (best county)", legend=dict(orientation="h", yanchor="top", y=-0.1, x=0, title_text=""))
     fig.update_yaxes(title="Score (0 to 100)", range=[0, 100])
-    fig.update_xaxes(title=None)
+    fig.update_xaxes(title="Factor")
     st.plotly_chart(style(fig, 450).update_layout(margin=dict(b=70)), width="stretch", config=NO_BAR)
     st.caption("Each bar is a county's score on one factor; a missing bar means no value. The axis starts at 0. "
                "Sources and dates are on the How this works tab.")

@@ -3,7 +3,7 @@
 If the app is already asleep, it clicks Streamlit's "get this app back up" button and waits for the page to load.
 Exits with an error (so GitHub emails the repo owner) if the app does not load within three minutes.
 
-Run by .github/workflows/keep-awake.yml every 6 hours. To run it by hand:  python scripts/keep_awake.py
+Run by .github/workflows/keep-awake.yml every hour. To run it by hand:  python scripts/keep_awake.py
 """
 import re
 import sys
